@@ -127,27 +127,40 @@ async function main() {
             throw new Error("Server address must be specified");
         }
 
-        const transport = nodemailer.createTransport({
-            host: serverAddress,
-            auth:
-                username && password
-                    ? {
-                          user: username,
-                          pass: password,
-                      }
-                    : undefined,
-            port: serverPort,
-            secure: secure === "true",
-            tls:
-                ignoreCert == "true"
-                    ? {
-                          rejectUnauthorized: false,
-                      }
-                    : undefined,
-            logger: nodemailerdebug == "true" ? true : nodemailerlog,
-            debug: nodemailerdebug,
-            proxy: process.env.HTTP_PROXY,
-        });
+        let transport;
+        for (let attempt = 1; attempt <= 5; attempt++) {
+            try {
+                transport = nodemailer.createTransport({
+                    host: serverAddress,
+                    auth:
+                        username && password
+                            ? {
+                                  user: username,
+                                  pass: password,
+                              }
+                            : undefined,
+                    port: serverPort,
+                    secure: secure === "true",
+                    tls:
+                        ignoreCert == "true"
+                            ? {
+                                  rejectUnauthorized: false,
+                              }
+                            : undefined,
+                    logger: nodemailerdebug == "true" ? true : nodemailerlog,
+                    debug: nodemailerdebug,
+                    proxy: process.env.HTTP_PROXY,
+                });
+                break; // Transport created successfully, exit the loop
+            } catch (error) {
+                console.log(`Failed to create transport (attempt ${attempt}/5): ${error.message}`);
+                if (attempt === 5) {
+                    core.setFailed(`Failed to create transport after 5 attempts: ${error.message}`);
+                    return;
+                }
+                await sleep(1000); // Wait 1 second before next attempt
+            }
+        }
 
         var i = 1;
         while (true) {
